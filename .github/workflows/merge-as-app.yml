@@ -1,0 +1,33 @@
+name: merge-as-app
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.SIDECAR_APP_ID }}
+          private-key: ${{ secrets.SIDECAR_APP_KEY }}
+      - name: Merge as the App
+        env:
+          TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ inputs.pr }}
+          REPO: ${{ github.repository }}
+        run: |
+          status=$(curl -sS -o body.json -w '%{http_code}' -X PUT \
+            -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -d '{"merge_method":"squash"}' \
+            "https://api.github.com/repos/$REPO/pulls/$PR/merge")
+          { echo "PUT merge PR #$PR as App: HTTP $status"; echo '```'; cat body.json; echo; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"

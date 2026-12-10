@@ -1,0 +1,55 @@
+name: approval
+
+on:
+  workflow_dispatch:
+    inputs:
+      case:
+        description: "1 app token, 2 GITHUB_TOKEN, 3 rule app + reviewers, 4 rule app only, 5 user token"
+        required: true
+        type: choice
+        options: ["1", "2", "3", "4", "5"]
+
+permissions:
+  contents: read
+  actions: write
+  deployments: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ (inputs.case == '3' && 'prd-both') || (inputs.case == '4' && 'prd-rule-only') || 'prd-reviewers' }}
+    steps:
+      - run: echo "deploy job ran for case ${{ inputs.case }}"
+
+  sidecar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Sidecar App token
+        if: inputs.case == '1'
+        id: sidecar_app
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.SIDECAR_APP_ID }}
+          private-key: ${{ secrets.SIDECAR_APP_KEY }}
+
+      - name: Rule App token
+        if: inputs.case == '3' || inputs.case == '4'
+        id: rule_app
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.RULE_APP_ID }}
+          private-key: ${{ secrets.RULE_APP_KEY }}
+
+      - name: Approve the waiting deploy job
+        env:
+          CASE: ${{ inputs.case }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+          ENV_NAME: ${{ (inputs.case == '3' && 'prd-both') || (inputs.case == '4' && 'prd-rule-only') || 'prd-reviewers' }}
+          READ_TOKEN: ${{ github.token }}
+          APPROVE_TOKEN: ${{ (inputs.case == '1' && steps.sidecar_app.outputs.token) || (inputs.case == '2' && github.token) || ((inputs.case == '3' || inputs.case == '4') && steps.rule_app.outputs.token) || secrets.SECOND_PAT }}
+        run: scripts/sidecar.sh

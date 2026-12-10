@@ -1,0 +1,26 @@
+name: pr-reachability
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  open-env:
+    runs-on: ubuntu-latest
+    environment: pr-plan
+    steps:
+      - name: Is the environment secret available to this PR?
+        env:
+          STANDIN: ${{ secrets.WRITE_KEY_STANDIN }}
+          HEAD_REF: ${{ github.head_ref }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          if [ -n "$STANDIN" ]; then answer=yes; else answer=no; fi
+          echo "pr-plan secret available to PR from $HEAD_REF by $ACTOR: $answer" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  main-only-env:
+    runs-on: ubuntu-latest
+    environment: prd-reviewers
+    steps:
+      - run: echo "A PR run reached prd-reviewers" | tee -a "$GITHUB_STEP_SUMMARY"

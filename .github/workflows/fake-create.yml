@@ -1,0 +1,51 @@
+name: fake-create
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        required: true
+      fail:
+        type: boolean
+        default: false
+      callback:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Stand-in for plan and apply
+        run: sleep 60
+      # Callers dispatch "true"/"false" strings; accept either form so a string "false" is never truthy.
+      - name: Simulated failure
+        if: inputs.fail == true || inputs.fail == 'true'
+        run: exit 1
+      - id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.SIDECAR_APP_ID }}
+          private-key: ${{ secrets.SIDECAR_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: deploy-approval-proof,deploy-approval-proof-caller
+      - name: Mark created
+        env:
+          TOKEN: ${{ steps.app.outputs.token }}
+          NAME: ${{ inputs.name }}
+        run: |
+          curl -sSf -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            -d "{\"ref\":\"refs/tags/created-$NAME\",\"sha\":\"$GITHUB_SHA\"}" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/git/refs"
+      - name: Event back to the caller
+        if: inputs.callback == true || inputs.callback == 'true'
+        env:
+          TOKEN: ${{ steps.app.outputs.token }}
+          NAME: ${{ inputs.name }}
+        run: |
+          curl -sSf -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            -d "{\"event_type\":\"repo-applied\",\"client_payload\":{\"name\":\"$NAME\"}}" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY_OWNER/deploy-approval-proof-caller/dispatches"
